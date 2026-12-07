@@ -707,7 +707,14 @@ func (s *Store) ReplaceSessionElements(
 	if req == nil {
 		return nil, fmt.Errorf("replace session elements: request is required")
 	}
-	version := time.Now().UTC().UnixNano()
+	version, unchanged, err := s.reuseSessionElements(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if unchanged {
+		return &ReplaceSessionElementsResponse{SyncVersion: version}, nil
+	}
+	version = time.Now().UTC().UnixNano()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin replace session elements: %w", err)
@@ -1567,11 +1574,10 @@ func insertElement(
 	version int64,
 	element *model.Element,
 ) error {
-	normalized, err := json.Marshal(element.NormalizedRaw)
+	data, err := encodeSessionElement(element)
 	if err != nil {
-		return fmt.Errorf("encode normalized element: %w", err)
+		return err
 	}
-	elementType := firstNonEmpty(element.Type, "message")
 	_, err = tx.ExecContext(
 		ctx,
 		`
@@ -1582,17 +1588,17 @@ func insertElement(
 	`,
 		sessionID,
 		version,
-		element.Seq,
-		elementType,
-		element.Role,
-		element.Model,
-		element.StartedAt,
-		element.CompletedAt,
-		element.DurationMS,
-		element.UsageJSON,
-		element.ContentText,
-		element.RawJSON,
-		string(normalized),
+		data.Seq,
+		data.Type,
+		data.Role,
+		data.Model,
+		data.StartedAt,
+		data.CompletedAt,
+		data.DurationMS,
+		data.UsageJSON,
+		data.ContentText,
+		data.RawJSON,
+		data.NormalizedJSON,
 	)
 	return err
 }

@@ -565,6 +565,10 @@ paxl session list --no-sync
 
 ### Read a Session
 
+Reading a session refreshes Pax's local cache from the native agent logs. When
+the history has not changed, only the sync timestamp is updated; cached messages
+and the search index are preserved.
+
 ```sh
 paxl session get claude:<session-id>
 paxl session get codex:<session-id> --format html --output session.html
