@@ -245,7 +245,7 @@ INSERT INTO messages (session_id, role, content, timestamp, token_count) VALUES
 	s.Require().NoError(err)
 }
 
-func (s *SessionFacadeSuite) TestGetSyncsSessionElementsWhenNeeded() {
+func (s *SessionFacadeSuite) TestGetSyncsNewMessagesWithoutRewritingUnchangedHistory() {
 	codexHome := s.T().TempDir()
 	rolloutDir := filepath.Join(codexHome, "sessions", "2026", "06", "20")
 	s.Require().NoError(os.MkdirAll(rolloutDir, 0o700))
@@ -271,6 +271,27 @@ func (s *SessionFacadeSuite) TestGetSyncsSessionElementsWhenNeeded() {
 	s.Require().NoError(err)
 	s.Require().Len(resp.Elements, 1)
 	s.Equal("Hello", resp.Elements[0].ContentText)
+	firstVersion := resp.Session.CurrentSyncVersion
+	s.NotZero(firstVersion)
+
+	resp, err = sessionFacade.Get(s.ctx, &facade.GetSessionRequest{ID: "codex:sess-get"})
+	s.Require().NoError(err)
+	s.Equal(firstVersion, resp.Session.CurrentSyncVersion)
+	s.Require().Len(resp.Elements, 1)
+
+	rollout := filepath.Join(rolloutDir, "rollout-test-sess-get.jsonl")
+	contents, err := os.ReadFile(rollout)
+	s.Require().NoError(err)
+	contents = append(contents, []byte(
+		`{"timestamp":"2026-06-20T01:01:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"New reply"}]}}`+"\n",
+	)...)
+	s.Require().NoError(os.WriteFile(rollout, contents, 0o600))
+
+	resp, err = sessionFacade.Get(s.ctx, &facade.GetSessionRequest{ID: "codex:sess-get"})
+	s.Require().NoError(err)
+	s.NotEqual(firstVersion, resp.Session.CurrentSyncVersion)
+	s.Require().Len(resp.Elements, 2)
+	s.Equal("New reply", resp.Elements[1].ContentText)
 }
 
 func (s *SessionFacadeSuite) TestGetReturnsSyncErrorWhenCachedTimelineIsEmpty() {
